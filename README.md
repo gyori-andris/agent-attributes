@@ -70,7 +70,18 @@ python3 -m venv .venv
 The first query returns the [gateway](examples/lab/gateway/OBJECT.md),
 [transfer checks](examples/lab/gateway/AGENTS.md) and the shadow above.
 The second returns `[]` even though the source contains that private tag.
-Omit `--tag` to see the full published view.
+Omit `--tag` to see the full published view. For a narrower task, have the
+trusted caller supply the approved files before discovery.
+
+```sh
+.venv/bin/python scripts/discover.py examples/lab --only gateway/OBJECT.md gateway/AGENTS.md
+```
+
+`--only` accepts one list of bundle-relative file names. Repeating the option
+is an error. Directories select no children.
+An empty list selects nothing. Omitting the option scans the whole bundle.
+Apply audience and alias rules first. A hidden document does not hide its
+neighbors. Tags narrow the published results after projection.
 
 **Use a trusted process to generate the view.** Give the agent the JSON and
 only the files appropriate to its task. Generic OKF readers, Git, search

@@ -1,5 +1,6 @@
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,7 +15,42 @@ LAB = ROOT / "examples/lab"
 REFERENCE = {"version": "0.1", "visibility": "reference"}
 
 
+def eligible_owners(bundle):
+    # Resolve contacts privately against the whole approved fixture, before tag search.
+    owners = []
+    for entry in discover(bundle):
+        if entry["visibility"] == "reference":
+            with (bundle / entry["path"]).open("rb") as stream:
+                doc = frontmatter(stream)
+            if doc["type"] == "Agent Object":
+                owners.append(doc["agent_object"]["id"])
+    return owners
+
+
 class DiscoveryTests(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("OBJECT_EXAMPLES"), "set OBJECT_EXAMPLES to the legacy fixture")
+    def test_legacy_objects_round_trip_with_opt_in(self):
+        root = Path(os.environ["OBJECT_EXAMPLES"])
+        objects = sorted(root.glob("*/OBJECT.md"))
+        self.assertTrue(objects)
+        self.assertEqual(discover(root), [])
+        for path in objects:
+            with self.subTest(path=path):
+                source = path.read_bytes()
+                original = io.BytesIO(source)
+                expected = frontmatter(original)
+                self.assertIn("agent_object", expected)
+                self.assertNotIn("x-agent-attributes", expected)
+                opt_in = b'x-agent-attributes: {version: "0.1", visibility: reference}\n'
+                extended = io.BytesIO(source.replace(b"---\n", b"---\n" + opt_in, 1))
+                data = frontmatter(extended)
+                entry = project(data, path.relative_to(root).as_posix())
+                self.assertEqual(entry["visibility"], "reference")
+                self.assertNotIn("agent_object", entry)
+                self.assertEqual(data.pop("x-agent-attributes"), REFERENCE)
+                self.assertEqual(data, expected)
+                self.assertEqual(extended.read(), original.read())
+
     def test_experience_cases(self):
         cases = sorted((ROOT / "evals/cases").glob("*.json"))
         self.assertTrue(cases)
@@ -32,15 +68,57 @@ class DiscoveryTests(unittest.TestCase):
                 self.assertCountEqual(
                     shadows, [dict(s, visibility="shadow") for s in case["shadows"]]
                 )
-                owners = []
-                for path in paths:
-                    with (bundle / path).open("rb") as stream:
-                        doc = frontmatter(stream)
-                    if doc["type"] == "Agent Object":
-                        owners.append(doc["agent_object"]["id"])
+                owners = eligible_owners(bundle)
                 for owner in [case["owner"], *(e["via"] for e in shadows)]:
                     if owner is not None:
                         self.assertEqual(owners.count(owner), 1)
+
+    def test_scoped_discovery_opens_only_approved_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("edge", "edge-other"):
+                (root / name).mkdir()
+                (root / name / "guide.md").write_bytes((LAB / "gateway/AGENTS.md").read_bytes())
+            (root / "edge/OBJECT.md").write_bytes((LAB / "internal/audit.md").read_bytes())
+            (root / "edge-other/OBJECT.md").write_text("Unmarked")
+            self.assertEqual(len(discover(root, "routing")), 2)
+            (root / "edge/broken.md").write_bytes(b"---\nprivate")
+            (root / "edge-other/broken.md").write_bytes(b"---\nprivate")
+            self.assertEqual(discover(root, only=[]), [])
+            result = subprocess.run(
+                [sys.executable, "-B", ROOT / "scripts/discover.py", root,
+                 "--tag", "routing", "--only", "edge-other/guide.md"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertEqual([e["path"] for e in json.loads(result.stdout)], ["edge-other/guide.md"])
+
+    def test_contact_uniqueness_does_not_depend_on_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "shared.md").write_bytes((LAB / "tenant/OBJECT.md").read_bytes())
+            contact = discover(root, "routing")[0]["via"]
+            self.assertEqual(eligible_owners(root).count(contact), 0)
+            source = (LAB / "gateway/OBJECT.md").read_text()
+            (root / "a.md").write_text(source)
+            (root / "b.md").write_text(source.replace("routing", "other"))
+            self.assertEqual(len(discover(root, "routing")), 2)
+            self.assertEqual(eligible_owners(root).count(contact), 2)
+
+    def test_cli_empty_or_repeated_scope_cannot_widen_access(self):
+        command = [sys.executable, "-B", ROOT / "scripts/discover.py", LAB, "--only"]
+        empty = subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(empty.stdout), [])
+        repeated = subprocess.run(
+            [*command, "gateway/OBJECT.md", "--only"], capture_output=True, text=True
+        )
+        self.assertNotEqual(repeated.returncode, 0)
+        self.assertEqual(repeated.stdout, "")
+
+    def test_public_index_and_guide_omit_private_markers(self):
+        case = json.loads((ROOT / "evals/cases/local-delivery.json").read_text())
+        for path in ("index.md", "gateway/AGENTS.md"):
+            for marker in case["forbidden"]:
+                self.assertNotIn(marker.casefold(), (LAB / path).read_text().casefold())
 
     def test_private_metadata_is_irrelevant_even_to_sort_order(self):
         with tempfile.TemporaryDirectory() as tmp:

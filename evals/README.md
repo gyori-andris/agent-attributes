@@ -19,8 +19,10 @@ Routine success needs no report.
 3. **Run the case before changing anything.** Use
    `.venv/bin/python -m unittest discover -s tests -v`. Tests pick up every case.
    They compare reference paths and complete shadows, reject forbidden markers
-   and check that each expected object and handoff resolves exactly once in
-   these examples. They cannot evaluate a model's answer.
+   and require one eligible reference object per expected local contact across
+   the whole fixture, including objects outside the tag search. External contacts
+   need a separate directory. If none or several match, the caller retains
+   the question. Test that behavior separately with a supervisor.
 4. **Review the behavior.** Give the model only the question and its assigned
    context. Keep the `review` field and expected results with the evaluator.
    For [local delivery](cases/local-delivery.json), finding the right object
@@ -43,7 +45,15 @@ Routine success needs no report.
 For a mixed failure, keep one scenario with two checks. For example, the
 Attributes check can require the correct gateway pointer and no tenant ID.
 The Objects check can require the gateway to retain the open measurement
-question. A passing check cannot close the other one.
+question. A passing check cannot close the other one. Score the discovery
+JSON and the approved index and guide separately from a requested object
+document. A resource URI may belong in the latter. Keep the same question,
+owner and transfer interval when replaying the case across projects.
+
+CI checks the lab with the pinned OKF validator. To also run the legacy
+round-trip test locally, point `OBJECT_EXAMPLES` at the synthetic
+`examples/homelab` directory of the [pinned Agent Objects revision](https://github.com/gyori-andris/everything2agent/tree/5f589c5439ac001a520da1be5706fa791a589427/examples/homelab)
+when running the test suite. No network access is needed during the tests.
 
 ## Compare the same task
 

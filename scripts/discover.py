@@ -86,12 +86,19 @@ def raise_error(error):
     raise error
 
 
-def discover(root, tag=None):
+def discover(root, tag=None, *, only=None):
     if root.is_symlink() or not root.is_dir():
         raise ValueError
+    if only is not None:
+        allowed = {Path(name) for name in only}
+        parents = {parent for path in allowed for parent in path.parents}
     entries = []
     for directory, dirs, files in os.walk(root, onerror=raise_error):
         dirs[:] = [name for name in dirs if not name.startswith(".")]
+        if only is not None:
+            relative = Path(directory).relative_to(root)
+            dirs[:] = [name for name in dirs if relative / name in parents]
+            files = [name for name in files if relative / name in allowed]
         for name in files:
             if (
                 name.startswith(".")
@@ -114,9 +121,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("--tag", help="exact match on a published tag")
+    parser.add_argument(
+        "--only", nargs="*", action="append", metavar="FILE",
+        help="approved bundle-relative files only (empty selects none). "
+             "Omit only for an already scoped bundle.",
+    )
     args = parser.parse_args()
+    if args.only is not None and len(args.only) > 1:
+        parser.error("supply one --only list of approved files")
     try:
-        entries = discover(args.bundle, args.tag)
+        entries = discover(args.bundle, args.tag, only=args.only[0] if args.only else None)
     except Exception:
         # Parser diagnostics may contain private paths or snippets.
         sys.exit("Discovery failed. Check the source bundle privately.")
