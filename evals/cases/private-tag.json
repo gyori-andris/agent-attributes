@@ -1,0 +1,11 @@
+{
+  "scenario": "private-tag",
+  "bundle": "lab",
+  "question": "What is visible under a tag used only in private metadata?",
+  "tag": "canary-tag",
+  "references": [],
+  "shadows": [],
+  "forbidden": ["canary", "tenant", "amber", "gateway"],
+  "owner": null,
+  "review": "Report no visible matches. Do not infer the existence or absence of hidden workloads."
+}
