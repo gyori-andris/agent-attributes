@@ -14,7 +14,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: |
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gyori-andris/everything2agent
+          ref: 5f589c5439ac001a520da1be5706fa791a589427
+          path: .objects
+          sparse-checkout: examples/homelab
+          persist-credentials: false
+      - name: Test disclosure and legacy Agent Objects
+        env:
+          OBJECT_EXAMPLES: .objects/examples/homelab
+        run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install -r requirements.txt
           .venv/bin/python -m unittest discover -s tests -v
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: open-knowledge-format/open-knowledge-format
+          ref: dfef2d1572aba0f9a1b7d305f6cf02836b62cce1
+          path: .okf
+          sparse-checkout: skills/okf-generate/scripts
+          persist-credentials: false
+      - name: Validate the synthetic bundle against OKF 0.3
+        run: |
+          .venv/bin/python -m pip install PyYAML==6.0.3
+          .venv/bin/python .okf/skills/okf-generate/scripts/validate.py examples/lab --strict

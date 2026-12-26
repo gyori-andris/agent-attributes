@@ -49,9 +49,12 @@ question with the caller. A tag, a contact and a link grant no permissions.
 
 ## Discovery order
 
-1. Select the trusted source revision and intended audience. Apply any external
-   exclusions before preparing the view. A child document cannot broaden
-   the audience of a restricted parent.
+1. Select the trusted source revision and intended audience. Before opening
+   concepts, apply every explicit containment restriction to the subject
+   across its aliases. Withhold it if the scope is uncertain. Excluding a
+   branch excludes its descendants, including shadows. A concept's own
+   visibility covers only its entry. Directory proximity, tags and links
+   imply no containment policy. Never invent a shadow for a reference.
 2. Consider OKF concepts only. Skip unmarked concepts, unsupported extension
    versions, unknown visibility values and hidden entries. The reference
    view includes only `stable` concepts, the OKF default. A replacement must
@@ -90,6 +93,8 @@ must not undo the boundary in its prose or links.
 The [reference tool](scripts/discover.py) projects frontmatter into JSON.
 It walks a trusted, stationary local bundle, skips dot paths, symbolic links
 and the reserved `index.md` and `log.md`, and limits a header to 64 KiB.
+The optional `--only` list narrows the walk to previously approved file
+paths. The caller resolves identities and audience restrictions first.
 It never expands links, executes instructions or rewrites source files.
 It makes no assertions about freshness, trust or access. Validate raw bundles
 with the [upstream validator](https://github.com/open-knowledge-format/open-knowledge-format/blob/dfef2d1572aba0f9a1b7d305f6cf02836b62cce1/skills/okf-generate/scripts/validate.py).
